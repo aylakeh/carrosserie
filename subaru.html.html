@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Subaru — Facturation</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+  --bg:#f3f4f7; --card:#fff; --ink:#151a23; --mute:#6b7280; --line:#e3e6ec;
+  --acc:#1f4fd1; --acc2:#163a9c; --ok:#138a4b; --warn:#b45309; --bad:#c62828;
+  --head:#121722; --r:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.hide{display:none!important}
+
+/* Login */
+.login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login{background:var(--card);border-radius:14px;padding:28px;width:100%;max-width:360px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
+.login h1{font-size:20px;margin:0 0 4px}
+.login p{margin:0 0 20px;color:var(--mute);font-size:14px}
+.login label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
+.login input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.login .btn{width:100%;margin-top:18px;justify-content:center;padding:12px}
+.login .err{color:var(--bad);font-size:13px;margin-top:10px;min-height:18px}
+
+/* Shell */
+header.top{background:var(--head);color:#fff;position:sticky;top:0;z-index:20}
+.top-in{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:10px 16px;flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:.2px;white-space:nowrap}
+.brand small{display:block;font-weight:400;opacity:.6;font-size:12px}
+nav.tabs{display:flex;gap:4px;flex:1;flex-wrap:wrap}
+nav.tabs button{background:transparent;border:0;color:#cfd5e1;padding:8px 12px;border-radius:8px;position:relative}
+nav.tabs button.on{background:rgba(255,255,255,.12);color:#fff}
+.badge{display:inline-block;min-width:18px;padding:0 5px;height:18px;line-height:18px;border-radius:9px;background:#e53935;color:#fff;font-size:11px;text-align:center;margin-left:6px;font-weight:700}
+.who{font-size:13px;opacity:.85;display:flex;gap:10px;align-items:center}
+.who button{background:transparent;border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:7px;padding:5px 10px;font-size:12px}
+.demo-bar{background:#fff4d6;color:#7a5200;text-align:center;font-size:12.5px;padding:6px 10px}
+
+main{max-width:1100px;margin:0 auto;padding:18px 16px 120px}
+.card{background:var(--card);border-radius:var(--r);border:1px solid var(--line);padding:16px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.fld{display:flex;flex-direction:column;gap:4px;min-width:140px}
+.fld label{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.4px}
+.fld input,.fld select,.fld textarea{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.fld .static{padding:9px 0;font-weight:600}
+h2{font-size:18px;margin:0 0 14px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:9px 14px;font-weight:600}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri:hover{background:var(--acc2)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.bad{color:var(--bad);border-color:#f0c9c9}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn:disabled{opacity:.5;cursor:default}
+.mute{color:var(--mute)}
+.sp{flex:1}
+
+/* Editor lines */
+.lignes-head,.ligne{display:grid;grid-template-columns:30px 1fr 1fr 1.6fr 110px 34px;grid-template-areas:"n stock po svc prix del";gap:8px;align-items:center}
+.lignes-head{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.4px;padding:0 0 6px;border-bottom:1px solid var(--line);margin-top:16px}
+.ligne{padding:7px 0;border-bottom:1px solid #f0f1f4}
+.c-n{grid-area:n;color:var(--mute);font-size:13px;text-align:center}
+.c-stock{grid-area:stock}.c-po{grid-area:po}.c-svc{grid-area:svc}.c-prix{grid-area:prix}.c-del{grid-area:del}
+.ligne input,.ligne select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:#fff}
+.ligne input[readonly]{background:#f6f7f9;text-align:right;border-color:transparent;font-weight:600}
+.ligne .in-prix{text-align:right}
+.ligne .in-desc{margin-top:6px}
+.ligne .del{border:0;background:transparent;color:#a0a6b1;font-size:20px;line-height:1;padding:6px}
+.ligne .del:hover{color:var(--bad)}
+.add-line{margin-top:10px}
+.totaux{margin-left:auto;max-width:320px;margin-top:16px}
+.totaux div{display:flex;justify-content:space-between;padding:4px 0}
+.totaux .grand{font-weight:800;font-size:18px;border-top:2px solid var(--ink);margin-top:6px;padding-top:8px}
+.savebar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);z-index:15;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.savebar-in{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.savebar .sum{font-weight:700}
+.notice{background:#eef3ff;border:1px solid #cfdcff;color:#24407f;border-radius:8px;padding:8px 12px;font-size:13.5px;margin-bottom:12px;display:flex;gap:10px;align-items:center}
+
+@media(max-width:700px){
+  .lignes-head{display:none}
+  .ligne{grid-template-columns:22px 1fr 1fr 78px;grid-template-areas:"n stock po del" "n svc svc prix";padding:10px 0;row-gap:6px}
+  .c-del{text-align:right}
+  nav.tabs{order:3;flex-basis:100%}
+  .totaux{max-width:none}
+}
+
+/* Tables */
+table.list{width:100%;border-collapse:collapse;background:#fff}
+table.list th{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.4px;text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.list td{padding:10px;border-bottom:1px solid #f0f1f4;vertical-align:middle}
+table.list tr.click{cursor:pointer}
+table.list tr.click:hover td{background:#f8f9fc}
+.r{text-align:right}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:20px;white-space:nowrap}
+.tag.soumise{background:#fff1db;color:#8a4b00}
+.tag.approuvee{background:#dcf4e6;color:#0d6b39}
+.tag.new{background:#e53935;color:#fff}
+.tag.mod{background:#e8ecff;color:#2a3f9a}
+.scroll-x{overflow-x:auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0}
+.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px}
+.stat .k{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.4px}
+.stat .v{font-size:19px;font-weight:800;margin-top:2px}
+
+/* Document (screen preview + print) */
+.paper{background:#fff;border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.06);max-width:850px;margin:16px auto 0;padding:36px 40px;overflow-x:auto}
+.doc{color:#111;font-size:13px;min-width:560px}
+.doc-head{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;border-bottom:3px solid #111;padding-bottom:14px}
+.doc-brand{font-size:22px;font-weight:800;letter-spacing:.3px}
+.doc-from div{line-height:1.5}
+.doc-title{font-size:24px;font-weight:800;letter-spacing:2px;text-align:right}
+.doc-sub{text-align:right;color:#444;font-size:12.5px;margin-top:2px}
+.doc-meta table{margin-left:auto;margin-top:8px;border-collapse:collapse}
+.doc-meta td{padding:3px 0 3px 14px;text-align:right}
+.doc-meta td:first-child{color:#555;text-transform:uppercase;font-size:11px;letter-spacing:.5px}
+.doc-meta td:last-child{font-weight:700}
+.doc-to{margin:16px 0;display:flex;gap:40px}
+.doc-to .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#555}
+.doc-to .strong{font-weight:700;font-size:15px}
+.doc table.t{width:100%;border-collapse:collapse}
+.doc table.t th{background:#111;color:#fff;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:7px 8px}
+.doc table.t td{padding:6px 8px;border-bottom:1px solid #ddd}
+.doc table.t tr:nth-child(even) td{background:#fafafa}
+.doc table.t .r{text-align:right}
+.doc table.t .n{color:#888;width:28px}
+.doc-tot{margin-left:auto;width:290px;margin-top:12px}
+.doc-tot div{display:flex;justify-content:space-between;padding:4px 8px}
+.doc-tot .g{background:#111;color:#fff;font-weight:800;font-size:15px;margin-top:4px;padding:8px}
+.doc-foot{margin-top:22px;padding-top:10px;border-top:1px solid #ccc;font-size:11.5px;color:#444;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.doc-note{margin-top:14px;font-size:12.5px}
+.doc h4{margin:20px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+.doc tr.sec td{background:#eee!important;font-weight:700}
+
+#print-area{display:none}
+@media print{
+  @page{size:letter;margin:12mm}
+  body{background:#fff}
+  body.printing > *:not(#print-area){display:none!important}
+  body.printing #print-area{display:block}
+  .doc{min-width:0;font-size:12px}
+  .doc table.t thead{display:table-header-group}
+  .doc table.t tr{page-break-inside:avoid}
+  .doc table.t th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .doc-tot .g,.doc tr.sec td,.doc table.t tr:nth-child(even) td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+
+/* Toast / modal */
+#toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);z-index:50;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.t-item{background:#151a23;color:#fff;padding:11px 16px;border-radius:9px;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:92vw;pointer-events:auto}
+.t-item.ok{background:#0f6e3c}.t-item.bad{background:#a51f1f}
+.loading{padding:40px;text-align:center;color:var(--mute)}
+.empty{padding:30px;text-align:center;color:var(--mute)}
+.svc-edit{display:grid;grid-template-columns:1fr 110px 34px;gap:8px;margin-bottom:8px}
+.svc-edit input{padding:8px 10px;border:1px solid var(--line);border-radius:7px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:700px){.grid2{grid-template-columns:1fr}.paper{padding:18px}}
+</style>
+</head>
+<body>
+<div id="app"><div class="loading">Chargement…</div></div>
+<div id="print-area"></div>
+<div id="toast"></div>
+
+<script>
+/* ============================================================
+   CONFIGURATION — colle ici l'URL et la clé "anon" de Supabase
+   (les mêmes que dans carrosserie). Vide = mode démo local.
+   ============================================================ */
+const CONFIG = {
+  SUPABASE_URL: 'https://aineuspuwossuadobvaq.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_cmrrwGuSvFDV5lj5kAoY_Q_7v95TRlU',
+  DOMAINE_LOGIN: 'laveauto.app'   // "kim" devient kim@laveauto.app
+};
+
+const TPS_TAUX = 5, TVQ_TAUX = 9.975;
+const DEFAUTS = {
+  entreprise:{nom:'Lave-Auto Principale',adresse:'Laval, QC',tel:'514-710-5140',courriel:'laveautoprincipale.laval@gmail.com',tps:'',tvq:''},
+  client:{nom:'Subaru de Laval',adresse:''},
+  prefixe:'S-',
+  services:[
+    {code:'neuf',nom:'Véhicule neuf',prix:75},
+    {code:'refresh',nom:'Refresh / Photo',prix:38},
+    {code:'esthetique',nom:'Esthétique complet',prix:180},
+    {code:'inout',nom:'In and Out',prix:38},
+    {code:'ext',nom:'Extérieur seulement',prix:20},
+    {code:'int',nom:'Intérieur seulement',prix:20}
+  ]
+};
+
+/* ---------- utilitaires ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt$ = n => new Intl.NumberFormat('fr-CA',{style:'currency',currency:'CAD'}).format(Number(n)||0);
+const pad = n => String(n).padStart(2,'0');
+const aujourdhui = () => {const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const moisCourant = () => aujourdhui().slice(0,7);
+const bornesMois = ym => {const [y,m]=ym.split('-').map(Number);return [`${ym}-01`,`${ym}-${pad(new Date(y,m,0).getDate())}`]};
+const dateLongue = s => {if(!s)return'';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('fr-CA',{day:'numeric',month:'long',year:'numeric'})};
+const dateCourte = s => {if(!s)return'';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('fr-CA',{day:'numeric',month:'short'})};
+const nomMois = ym => {const [y,m]=ym.split('-').map(Number);const t=new Date(y,m-1,1).toLocaleDateString('fr-CA',{month:'long',year:'numeric'});return t.charAt(0).toUpperCase()+t.slice(1)};
+const norm = s => String(s||'').trim().toUpperCase().replace(/\s+/g,'');
+/* calcul en cents entiers — évite les erreurs d'arrondi */
+function calc(lignes){
+  const st = (lignes||[]).reduce((a,l)=>a+Math.round((Number(l.prix)||0)*100),0);
+  const tps = Math.round(st*TPS_TAUX/100);
+  const tvq = Math.round(st*TVQ_TAUX*1000/100000);
+  return {sous_total:st/100,tps:tps/100,tvq:tvq/100,total:(st+tps+tvq)/100,nb:(lignes||[]).length};
+}
+function toast(msg,type=''){const d=document.createElement('div');d.className='t-item '+type;d.textContent=msg;$('#toast').appendChild(d);setTimeout(()=>d.remove(),type==='bad'?6000:3800)}
+
+/* ============================================================
+   COUCHE DE DONNÉES — Supabase ou démo (localStorage)
+   ============================================================ */
+const MODE_DEMO = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;
+const API = MODE_DEMO ? demoAPI() : supaAPI();
+
+function supaAPI(){
+  const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+  const T = 'subaru_factures';
+  async function profilDe(user){
+    const {data,error} = await sb.from('subaru_profils').select('*').eq('user_id',user.id).maybeSingle();
+    if(error) throw error;
+    if(!data) throw new Error("Ce compte n'a pas accès à la facturation Subaru.");
+    return data;
+  }
+  return {
+    async session(){const {data}=await sb.auth.getSession();if(!data.session)return null;return {user:data.session.user,profil:await profilDe(data.session.user)}},
+    async login(id,mdp){
+      const email = id.includes('@') ? id.trim() : `${id.trim().toLowerCase()}@${CONFIG.DOMAINE_LOGIN}`;
+      const {data,error} = await sb.auth.signInWithPassword({email,password:mdp});
+      if(error) throw new Error('Identifiant ou mot de passe invalide.');
+      try{return {user:data.user,profil:await profilDe(data.user)}}catch(e){await sb.auth.signOut();throw e}
+    },
+    async logout(){await sb.auth.signOut()},
+    async getConfig(){const {data}=await sb.from('subaru_config').select('data').eq('id',1).maybeSingle();return data?.data||{}},
+    async saveConfig(c){const {error}=await sb.from('subaru_config').update({data:c}).eq('id',1);if(error)throw error},
+    async list(from,to){const {data,error}=await sb.from(T).select('*').gte('date_facture',from).lte('date_facture',to).order('numero',{ascending:false});if(error)throw error;return data},
+    async get(id){const {data,error}=await sb.from(T).select('*').eq('id',id).single();if(error)throw error;return data},
+    async save(f){
+      const row={date_facture:f.date_facture,lignes:f.lignes,note:f.note||null,vu_par_admin:!!f.vu_par_admin,...calc(f.lignes)};delete row.nb;
+      if(f.statut) row.statut=f.statut;
+      if(f.id){const {data,error}=await sb.from(T).update(row).eq('id',f.id).select().single();if(error)throw error;return data}
+      row.cree_par_nom=f.cree_par_nom;
+      const {data,error}=await sb.from(T).insert(row).select().single();if(error)throw error;return data;
+    },
+    async patch(id,champs){const {data,error}=await sb.from(T).update(champs).eq('id',id).select().single();if(error)throw error;return data},
+    async remove(id){const {error}=await sb.from(T).delete().eq('id',id);if(error)throw error},
+    async nonVues(){const {count}=await sb.from(T).select('id',{count:'exact',head:true}).eq('vu_par_admin',false);return count||0},
+    subscribe(cb){
+      sb.channel('subaru-factures').on('postgres_changes',{event:'*',schema:'public',table:T},
+        p=>cb({type:p.eventType,record:p.new&&Object.keys(p.new).length?p.new:null})).subscribe();
+    }
+  };
+}
+
+function demoAPI(){
+  const K='subaru_demo_v1', KS='subaru_demo_session';
+  const vide=()=>({factures:[],seq:1001,config:{},evt:null});
+  const lire=()=>{try{return JSON.parse(localStorage.getItem(K))||vide()}catch(e){return vide()}};
+  let cbs=[];
+  const ecrire=(d,evt)=>{d.evt={...evt,t:Date.now()};localStorage.setItem(K,JSON.stringify(d));cbs.forEach(cb=>cb(evt))};
+  window.addEventListener('storage',e=>{if(e.key===K){const d=lire();if(d.evt)cbs.forEach(cb=>cb(d.evt))}});
+  const USERS={ayoub:{user_id:'u-ayoub',nom:'Ayoub',role:'admin'},kim:{user_id:'u-kim',nom:'Kim',role:'saisie'},lena:{user_id:'u-lena',nom:'Lena',role:'saisie'}};
+  const wait=()=>new Promise(r=>setTimeout(r,120));
+  return {
+    async session(){const id=localStorage.getItem(KS);return id&&USERS[id]?{user:{id:USERS[id].user_id},profil:USERS[id]}:null},
+    async login(id,mdp){await wait();const k=id.trim().toLowerCase().split('@')[0];if(!USERS[k]||!mdp)throw new Error('Démo : utilise « ayoub », « kim » ou « lena » avec n\'importe quel mot de passe.');localStorage.setItem(KS,k);return {user:{id:USERS[k].user_id},profil:USERS[k]}},
+    async logout(){localStorage.removeItem(KS)},
+    async getConfig(){return lire().config},
+    async saveConfig(c){const d=lire();d.config=c;ecrire(d,{type:'CONFIG'})},
+    async list(from,to){await wait();return lire().factures.filter(f=>f.date_facture>=from&&f.date_facture<=to).sort((a,b)=>b.numero-a.numero)},
+    async get(id){return lire().factures.find(f=>f.id===id)},
+    async save(f){
+      await wait();const d=lire();const t=calc(f.lignes);delete t.nb;const now=new Date().toISOString();
+      if(f.id){const i=d.factures.findIndex(x=>x.id===f.id);const o=d.factures[i];
+        const chg=JSON.stringify(o.lignes)!==JSON.stringify(f.lignes)||o.date_facture!==f.date_facture||(o.note||'')!==(f.note||'');
+        d.factures[i]={...o,date_facture:f.date_facture,lignes:f.lignes,note:f.note||null,vu_par_admin:!!f.vu_par_admin,statut:f.statut||o.statut,...t,updated_at:chg?now:o.updated_at};
+        ecrire(d,{type:'UPDATE',record:d.factures[i]});return d.factures[i]}
+      const r={id:'f'+Date.now(),numero:d.seq++,date_facture:f.date_facture,lignes:f.lignes,note:f.note||null,statut:'soumise',vu_par_admin:!!f.vu_par_admin,cree_par_nom:f.cree_par_nom,created_at:now,updated_at:now,...t};
+      d.factures.push(r);ecrire(d,{type:'INSERT',record:r});return r;
+    },
+    async patch(id,champs){const d=lire();const i=d.factures.findIndex(x=>x.id===id);d.factures[i]={...d.factures[i],...champs};ecrire(d,{type:'UPDATE',record:d.factures[i]});return d.factures[i]},
+    async remove(id){const d=lire();d.factures=d.factures.filter(x=>x.id!==id);ecrire(d,{type:'DELETE'})},
+    async nonVues(){return lire().factures.filter(f=>!f.vu_par_admin).length},
+    subscribe(cb){cbs.push(cb)}
+  };
+}
+
+/* ============================================================
+   ÉTAT
+   ============================================================ */
+const S = {user:null,profil:null,config:null,vue:'nouvelle',mois:moisCourant(),factures:[],edit:null,docId:null,nonVues:0,recherche:'',moisDetail:false,moisData:[],dirty:false};
+const estAdmin = () => S.profil?.role==='admin';
+const numero = n => (S.config?.prefixe||'')+n;
+const services = () => S.config.services;
+const svc = code => services().find(s=>s.code===code);
+
+function fusionConfig(c){
+  return {
+    entreprise:{...DEFAUTS.entreprise,...(c.entreprise||{})},
+    client:{...DEFAUTS.client,...(c.client||{})},
+    prefixe:c.prefixe??DEFAUTS.prefixe,
+    services:(c.services&&c.services.length)?c.services:DEFAUTS.services.map(s=>({...s}))
+  };
+}
+
+/* ============================================================
+   DÉMARRAGE / LOGIN
+   ============================================================ */
+async function demarrer(){
+  try{const s=await API.session();if(s){await entrer(s);return}}catch(e){console.error(e)}
+  vueLogin();
+}
+async function entrer(s){
+  S.user=s.user;S.profil=s.profil;
+  S.config=fusionConfig(await API.getConfig());
+  API.subscribe(onChange);
+  S.vue = estAdmin()?'liste':'nouvelle';
+  await majNonVues();
+  rendre();
+}
+function vueLogin(err=''){
+  $('#app').innerHTML=`
+  ${MODE_DEMO?'<div class="demo-bar">Mode démo — les données restent sur cet appareil. Connexion : « ayoub », « kim » ou « lena ».</div>':''}
+  <div class="login-wrap"><form class="login" id="f-login">
+    <h1>Facturation Subaru</h1>
+    <p>Lave-Auto Principale</p>
+    <label>Identifiant</label><input id="l-id" autocomplete="username" autocapitalize="none" required>
+    <label>Mot de passe</label><input id="l-mdp" type="password" autocomplete="current-password" required>
+    <button class="btn pri" type="submit">Se connecter</button>
+    <div class="err" id="l-err">${esc(err)}</div>
+  </form></div>`;
+  $('#f-login').onsubmit=async e=>{
+    e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;$('#l-err').textContent='';
+    try{await entrer(await API.login($('#l-id').value,$('#l-mdp').value))}
+    catch(er){$('#l-err').textContent=er.message;b.disabled=false}
+  };
+  $('#l-id').focus();
+}
+
+/* ============================================================
+   COQUILLE + NAVIGATION
+   ============================================================ */
+function rendre(){
+  const tabs=[['nouvelle','Nouvelle facture'],['liste','Factures'],['mois','Facture du mois']];
+  if(estAdmin()) tabs.push(['param','Paramètres']);
+  const actif = S.vue==='doc'||S.vue==='edit'?'liste':S.vue;
+  $('#app').innerHTML=`
+  ${MODE_DEMO?'<div class="demo-bar">Mode démo — données sur cet appareil seulement. Ouvre un 2e onglet avec l\'autre compte pour tester l\'envoi.</div>':''}
+  <header class="top"><div class="top-in">
+    <div class="brand">Subaru de Laval<small>${esc(S.config.entreprise.nom)}</small></div>
+    <nav class="tabs">${tabs.map(([k,t])=>`<button data-vue="${k}" class="${actif===k?'on':''}">${t}${k==='liste'&&estAdmin()&&S.nonVues?`<span class="badge">${S.nonVues}</span>`:''}</button>`).join('')}</nav>
+    <div class="who">${esc(S.profil.nom)}${estAdmin()&&'Notification' in window&&Notification.permission==='default'?'<button id="b-notif">🔔 Alertes</button>':''}<button id="b-out">Quitter</button></div>
+  </div></header>
+  <main id="main"></main>`;
+  document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>aller(b.dataset.vue));
+  $('#b-out').onclick=async()=>{if(!quitterEdition())return;await API.logout();location.reload()};
+  const bn=$('#b-notif');if(bn)bn.onclick=()=>Notification.requestPermission().then(()=>rendre());
+  document.title=(S.nonVues&&estAdmin()?`(${S.nonVues}) `:'')+'Subaru — Facturation';
+  ({nouvelle:vueEditeur,edit:vueEditeur,liste:vueListe,doc:vueDoc,mois:vueMois,param:vueParam})[S.vue]();
+}
+function quitterEdition(){
+  if((S.vue==='nouvelle'||S.vue==='edit')&&S.dirty&&S.edit?.id) return confirm('Quitter sans enregistrer les modifications ?');
+  return true;
+}
+function aller(v,opts={}){
+  if(!quitterEdition())return;
+  S.dirty=false;
+  if(v==='nouvelle') S.edit=null;
+  Object.assign(S,opts);S.vue=v;rendre();window.scrollTo(0,0);
+}
+async function majNonVues(){if(estAdmin()){try{S.nonVues=await API.nonVues()}catch(e){}}}
+
+async function onChange(ev){
+  if(ev.type==='CONFIG'){S.config=fusionConfig(await API.getConfig());}
+  const r=ev.record;
+  if(estAdmin()&&r&&r.vu_par_admin===false&&(ev.type==='INSERT'||ev.type==='UPDATE')){
+    const msg=`${ev.type==='INSERT'?'Nouvelle facture':'Facture modifiée'} ${numero(r.numero)} — ${r.cree_par_nom||''} · ${(r.lignes||[]).length} véh. · ${fmt$(r.total)}`;
+    toast(msg,'ok');
+    if('Notification' in window&&Notification.permission==='granted'&&document.hidden){try{new Notification('Subaru — '+msg)}catch(e){}}
+  }
+  await majNonVues();
+  if(estAdmin()&&S.vue==='doc'&&r&&r.id===S.docId&&r.vu_par_admin===true){ // simple « vu » ou approbation : déjà affiché
+    const b=document.querySelector('nav.tabs button[data-vue="liste"]');
+    if(b)b.innerHTML='Factures'+(S.nonVues?`<span class="badge">${S.nonVues}</span>`:'');
+    return;
+  }
+  if(S.vue==='nouvelle'||S.vue==='edit'){ // ne pas effacer la saisie en cours
+    const b=document.querySelector('nav.tabs button[data-vue="liste"]');
+    if(b)b.innerHTML='Factures'+(estAdmin()&&S.nonVues?`<span class="badge">${S.nonVues}</span>`:'');
+    return;
+  }
+  if(S.vue==='doc'&&ev.type==='DELETE'){try{await API.get(S.docId)}catch(e){aller('liste');return}}
+  rendre();
+}
+
+/* ============================================================
+   ÉDITEUR (saisie de la journée)
+   ============================================================ */
+const cleBrouillon = () => 'subaru_brouillon_'+(S.user?.id||'x');
+function ligneVide(){const s=services()[0];return {stock:'',po:'',service:s.code,description:s.nom,prix:s.prix}}
+
+async function vueEditeur(){
+  const m=$('#main');
+  let brouillonRestaure=false;
+  if(!S.edit){
+    let b=null;try{b=JSON.parse(localStorage.getItem(cleBrouillon()))}catch(e){}
+    if(b&&b.lignes&&b.lignes.some(l=>l.stock||l.po)){S.edit=b;brouillonRestaure=true}
+    else S.edit={date_facture:aujourdhui(),note:'',lignes:[ligneVide()]};
+  }
+  const f=S.edit;
+  const peutModifier=!f.id||estAdmin()||f.statut==='soumise';
+  m.innerHTML=`
+  ${brouillonRestaure?`<div class="notice">Brouillon non envoyé récupéré.<span class="sp"></span><button class="btn ghost" id="b-jeter">Recommencer à zéro</button></div>`:''}
+  <div class="card">
+    <div class="row">
+      <h2 style="margin:0">${f.id?'Modifier la facture '+esc(numero(f.numero)):'Nouvelle facture'}</h2><span class="sp"></span>
+      ${f.id?`<button class="btn" id="b-annuler">Annuler</button>`:''}
+    </div>
+    <div class="row" style="margin-top:14px">
+      <div class="fld"><label>Date</label><input type="date" id="e-date" value="${esc(f.date_facture)}"></div>
+      <div class="fld"><label>No facture</label><div class="static">${f.id?esc(numero(f.numero)):'<span class="mute" style="font-weight:400">Attribué à l\'enregistrement</span>'}</div></div>
+      <div class="fld"><label>Vendu à</label><div class="static">${esc(S.config.client.nom)}</div></div>
+      <div class="fld" style="flex:1;min-width:200px"><label>Note (optionnel)</label><input id="e-note" value="${esc(f.note||'')}" placeholder=""></div>
+    </div>
+    <div class="lignes-head"><div class="c-n">#</div><div class="c-stock">Stock #</div><div class="c-po">No PO</div><div class="c-svc">Description</div><div class="c-prix r">Prix</div><div></div></div>
+    <div id="lignes"></div>
+    <button class="btn add-line" id="b-add">+ Ajouter une ligne</button>
+    <span class="mute" style="font-size:12.5px;margin-left:8px">Astuce : Entrée passe au champ suivant. Tu peux coller une colonne de stocks d'Excel.</span>
+    <div class="totaux" id="totaux"></div>
+  </div>
+  <div class="savebar"><div class="savebar-in">
+    <div><div class="sum" id="sb-sum"></div><div class="mute" style="font-size:12.5px" id="sb-sub"></div></div><span class="sp"></span>
+    <button class="btn pri" id="b-save" ${peutModifier?'':'disabled'}>${estAdmin()?'Enregistrer':'Enregistrer et envoyer'}</button>
+  </div></div>`;
+  if(!peutModifier) toast('Facture approuvée — seul Ayoub peut la modifier.','bad');
+
+  dessinerLignes();
+  $('#e-date').onchange=e=>{f.date_facture=e.target.value;marquer()};
+  $('#e-note').oninput=e=>{f.note=e.target.value;marquer()};
+  $('#b-add').onclick=()=>{f.lignes.push(ligneVide(f.lignes[f.lignes.length-1]));dessinerLignes();focusLigne(f.lignes.length-1);marquer()};
+  $('#b-save').onclick=enregistrer;
+  const bj=$('#b-jeter');if(bj)bj.onclick=()=>{localStorage.removeItem(cleBrouillon());S.edit=null;vueEditeur()};
+  const ba=$('#b-annuler');if(ba)ba.onclick=()=>{S.dirty=false;aller('doc',{docId:f.id})};
+  if(!f.id&&!brouillonRestaure) setTimeout(()=>focusLigne(0),50);
+}
+
+function optionsSvc(sel){
+  return services().map(s=>`<option value="${esc(s.code)}" ${s.code===sel?'selected':''}>${esc(s.nom)} — ${fmt$(s.prix)}</option>`).join('')
+    +`<option value="autre" ${sel==='autre'?'selected':''}>✏️ Autre — description et prix manuels</option>`;
+}
+function dessinerLignes(){
+  const f=S.edit;
+  $('#lignes').innerHTML=f.lignes.map((l,i)=>`
+   <div class="ligne" data-i="${i}">
+     <div class="c-n">${i+1}</div>
+     <div class="c-stock"><input class="in-stock" value="${esc(l.stock)}" placeholder="Stock #" autocapitalize="characters" autocomplete="off" enterkeyhint="next"></div>
+     <div class="c-po"><input class="in-po" value="${esc(l.po)}" placeholder="No PO" autocapitalize="characters" autocomplete="off" enterkeyhint="next"></div>
+     <div class="c-svc"><select class="in-svc">${optionsSvc(l.service)}</select>
+       <input class="in-desc ${l.service==='autre'?'':'hide'}" value="${esc(l.service==='autre'?l.description:'')}" placeholder="Description"></div>
+     <div class="c-prix"><input class="in-prix" type="number" step="0.01" min="0" inputmode="decimal" value="${l.prix!==''&&l.prix!=null?Number(l.prix).toFixed(2):''}" ${l.service==='autre'?'':'readonly tabindex="-1"'}></div>
+     <div class="c-del"><button class="del" title="Retirer la ligne" tabindex="-1">×</button></div>
+   </div>`).join('');
+  majTotaux();
+}
+function focusLigne(i,cls='.in-stock'){const el=document.querySelector(`.ligne[data-i="${i}"] ${cls}`);if(el){el.focus();el.select?.()}}
+function marquer(){S.dirty=true;majTotaux();if(!S.edit.id){try{localStorage.setItem(cleBrouillon(),JSON.stringify(S.edit))}catch(e){}}}
+function lignesValides(){return S.edit.lignes.filter(l=>norm(l.stock)||norm(l.po))}
+function majTotaux(){
+  const t=calc(lignesValides());
+  $('#totaux').innerHTML=`<div><span>Sous-total</span><span>${fmt$(t.sous_total)}</span></div>
+    <div><span>TPS (5 %)</span><span>${fmt$(t.tps)}</span></div>
+    <div><span>TVQ (9,975 %)</span><span>${fmt$(t.tvq)}</span></div>
+    <div class="grand"><span>Total</span><span>${fmt$(t.total)}</span></div>`;
+  $('#sb-sum').textContent=`Total ${fmt$(t.total)}`;
+  $('#sb-sub').textContent=`${t.nb} véhicule${t.nb>1?'s':''} · avant taxes ${fmt$(t.sous_total)}`;
+}
+
+document.addEventListener('input',e=>{
+  const li=e.target.closest?.('.ligne');if(!li||!S.edit)return;
+  const i=+li.dataset.i, l=S.edit.lignes[i];
+  if(e.target.classList.contains('in-stock'))l.stock=e.target.value;
+  else if(e.target.classList.contains('in-po'))l.po=e.target.value;
+  else if(e.target.classList.contains('in-desc'))l.description=e.target.value;
+  else if(e.target.classList.contains('in-prix'))l.prix=e.target.value===''?'':Number(e.target.value);
+  marquer();
+});
+document.addEventListener('change',e=>{
+  if(!e.target.classList?.contains('in-svc')||!S.edit)return;
+  const i=+e.target.closest('.ligne').dataset.i,l=S.edit.lignes[i],code=e.target.value;
+  l.service=code;
+  if(code==='autre'){l.description='';l.prix=''}else{const s=svc(code);l.description=s.nom;l.prix=s.prix}
+  dessinerLignes();marquer();
+  if(code==='autre')focusLigne(i,'.in-desc');
+});
+document.addEventListener('click',e=>{
+  const d=e.target.closest?.('.ligne .del');if(!d||!S.edit)return;
+  const i=+d.closest('.ligne').dataset.i;
+  if(S.edit.lignes.length===1)S.edit.lignes=[ligneVide(S.edit.lignes[0])];else S.edit.lignes.splice(i,1);
+  dessinerLignes();marquer();
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||!S.edit)return;
+  const li=e.target.closest?.('.ligne');if(!li)return;
+  e.preventDefault();
+  const i=+li.dataset.i;
+  if(e.target.classList.contains('in-stock'))return focusLigne(i,'.in-po');
+  if(e.target.classList.contains('in-po')||e.target.classList.contains('in-desc')||e.target.classList.contains('in-prix')){
+    if(e.target.classList.contains('in-desc'))return focusLigne(i,'.in-prix');
+    if(i===S.edit.lignes.length-1){S.edit.lignes.push(ligneVide(S.edit.lignes[i]));dessinerLignes();marquer()}
+    focusLigne(i+1);
+  }
+});
+document.addEventListener('paste',e=>{
+  if(!S.edit||!e.target.classList?.contains('in-stock'))return;
+  const txt=(e.clipboardData||window.clipboardData).getData('text');
+  if(!txt||!/\n/.test(txt.trim()))return;
+  e.preventDefault();
+  const rows=txt.trim().split(/\r?\n/).map(r=>r.split('\t').map(x=>x.trim())).filter(r=>r[0]);
+  const i=+e.target.closest('.ligne').dataset.i;
+  rows.forEach((r,k)=>{
+    let l=S.edit.lignes[i+k];
+    if(!l){l=ligneVide(S.edit.lignes[i+k-1]);S.edit.lignes.push(l)}
+    l.stock=r[0];if(r[1])l.po=r[1];
+  });
+  dessinerLignes();marquer();toast(`${rows.length} lignes collées`);
+});
+
+async function enregistrer(){
+  const f=S.edit, lignes=lignesValides();
+  if(!f.date_facture)return toast('Choisis une date.','bad');
+  if(!lignes.length)return toast('Ajoute au moins un véhicule.','bad');
+  const sansStock=lignes.findIndex(l=>!norm(l.stock));
+  if(sansStock>=0)return toast(`Ligne ${f.lignes.indexOf(lignes[sansStock])+1} : il manque le stock #.`,'bad');
+  const sansPrix=lignes.findIndex(l=>l.prix===''||isNaN(Number(l.prix)));
+  if(sansPrix>=0)return toast(`Ligne ${f.lignes.indexOf(lignes[sansPrix])+1} : il manque le prix.`,'bad');
+  const sansPO=lignes.filter(l=>!norm(l.po)).length;
+  if(sansPO&&!confirm(`${sansPO} ligne(s) sans numéro de PO. Enregistrer quand même ?`))return;
+  const b=$('#b-save');b.disabled=true;b.textContent='Enregistrement…';
+  try{
+    const propre=lignes.map(l=>({stock:l.stock.trim().toUpperCase(),po:(l.po||'').trim().toUpperCase(),service:l.service,description:(l.description||'').trim()||'Autre',prix:Math.round(Number(l.prix)*100)/100}));
+    const r=await API.save({id:f.id,date_facture:f.date_facture,note:f.note,lignes:propre,vu_par_admin:estAdmin(),cree_par_nom:S.profil.nom});
+    if(!f.id)localStorage.removeItem(cleBrouillon());
+    S.dirty=false;S.edit=null;
+    toast(`Facture ${numero(r.numero)} enregistrée${estAdmin()?'':' et envoyée à Ayoub'} — ${fmt$(r.total)}`,'ok');
+    aller('doc',{docId:r.id});
+  }catch(e){console.error(e);toast('Erreur : '+(e.message||e),'bad');b.disabled=false;b.textContent=estAdmin()?'Enregistrer':'Enregistrer et envoyer'}
+}
+
+/* ============================================================
+   LISTE DES FACTURES
+   ============================================================ */
+async function vueListe(){
+  const m=$('#main');
+  m.innerHTML=`<div class="row" style="margin-bottom:14px">
+      <div class="fld"><label>Mois</label><input type="month" id="l-mois" value="${S.mois}"></div>
+      <div class="fld" style="flex:1;min-width:180px"><label>Rechercher (stock ou PO)</label><input id="l-q" value="${esc(S.recherche)}" placeholder="ex. BS78134"></div>
+      <button class="btn pri" id="l-new">+ Nouvelle facture</button>
+    </div><div id="l-res" class="card" style="padding:0"><div class="loading">Chargement…</div></div>`;
+  $('#l-mois').onchange=e=>{S.mois=e.target.value||moisCourant();vueListe()};
+  $('#l-q').oninput=e=>{S.recherche=e.target.value;dessinerListe()};
+  $('#l-new').onclick=()=>aller('nouvelle');
+  try{S.factures=await API.list(...bornesMois(S.mois))}catch(e){$('#l-res').innerHTML=`<div class="empty">Erreur : ${esc(e.message)}</div>`;return}
+  dessinerListe();
+}
+function dessinerListe(){
+  const q=norm(S.recherche);
+  const fs=S.factures.filter(f=>!q||(f.lignes||[]).some(l=>norm(l.stock).includes(q)||norm(l.po).includes(q)));
+  if(!fs.length){$('#l-res').innerHTML=`<div class="empty">${q?'Aucun résultat pour cette recherche.':'Aucune facture pour '+nomMois(S.mois).toLowerCase()+'.'}</div>`;return}
+  const tot=fs.reduce((a,f)=>({n:a.n+(f.lignes||[]).length,t:a.t+Number(f.total)}),{n:0,t:0});
+  $('#l-res').innerHTML=`<div class="scroll-x"><table class="list"><thead><tr>
+    <th>No</th><th>Date</th><th class="r">Véh.</th><th class="r">Avant taxes</th><th class="r">Total</th><th>Statut</th><th>Par</th></tr></thead><tbody>
+    ${fs.map(f=>{
+      const mod=f.updated_at&&f.created_at&&(new Date(f.updated_at)-new Date(f.created_at)>60000);
+      return `<tr class="click" data-id="${f.id}">
+      <td><b>${esc(numero(f.numero))}</b> ${estAdmin()&&!f.vu_par_admin?'<span class="tag new">Nouveau</span>':''}</td>
+      <td>${dateLongue(f.date_facture)}</td><td class="r">${(f.lignes||[]).length}</td>
+      <td class="r">${fmt$(f.sous_total)}</td><td class="r"><b>${fmt$(f.total)}</b></td>
+      <td><span class="tag ${f.statut}">${f.statut==='approuvee'?'Approuvée':'Soumise'}</span> ${mod?'<span class="tag mod">Modifiée</span>':''}</td>
+      <td class="mute">${esc(f.cree_par_nom||'')}</td></tr>`}).join('')}
+    </tbody><tfoot><tr><td colspan="2"><b>${fs.length} facture${fs.length>1?'s':''}</b></td><td class="r"><b>${tot.n}</b></td><td></td><td class="r"><b>${fmt$(tot.t)}</b></td><td colspan="2"></td></tr></tfoot></table></div>`;
+  document.querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>aller('doc',{docId:tr.dataset.id}));
+}
+
+/* ============================================================
+   DOCUMENT FACTURE (aperçu + impression)
+   ============================================================ */
+function enteteDoc(titre,sousTitre,metas){
+  const e=S.config.entreprise,c=S.config.client;
+  return `<div class="doc-head">
+    <div class="doc-from"><div class="doc-brand">${esc(e.nom)}</div>
+      ${e.adresse?`<div>${esc(e.adresse)}</div>`:''}
+      <div>${[e.tel,e.courriel].filter(Boolean).map(esc).join(' · ')}</div></div>
+    <div class="doc-meta"><div class="doc-title">${titre}</div>${sousTitre?`<div class="doc-sub">${sousTitre}</div>`:''}
+      <table>${metas.map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table></div>
+  </div>
+  <div class="doc-to"><div><div class="lbl">Vendu à</div><div class="strong">${esc(c.nom)}</div>${c.adresse?`<div>${esc(c.adresse).replace(/\n/g,'<br>')}</div>`:''}</div></div>`;
+}
+function piedDoc(){
+  const e=S.config.entreprise;
+  const taxes=[e.tps&&'No TPS : '+esc(e.tps),e.tvq&&'No TVQ : '+esc(e.tvq)].filter(Boolean).join(' &nbsp;·&nbsp; ');
+  return `<div class="doc-foot"><div>${taxes||''}</div><div>Merci de votre confiance.</div></div>`;
+}
+function blocTotaux(t){
+  return `<div class="doc-tot"><div><span>Sous-total</span><span>${fmt$(t.sous_total)}</span></div>
+   <div><span>TPS (5 %)</span><span>${fmt$(t.tps)}</span></div>
+   <div><span>TVQ (9,975 %)</span><span>${fmt$(t.tvq)}</span></div>
+   <div class="g"><span>TOTAL</span><span>${fmt$(t.total)}</span></div></div>`;
+}
+function docFacture(f){
+  const t={sous_total:f.sous_total,tps:f.tps,tvq:f.tvq,total:f.total};
+  return `<div class="doc">${enteteDoc('FACTURE','',[['No',esc(numero(f.numero))],['Date',dateLongue(f.date_facture)]])}
+   <table class="t"><thead><tr><th class="n">#</th><th>Stock #</th><th>No PO</th><th>Description</th><th class="r">Prix</th></tr></thead><tbody>
+   ${(f.lignes||[]).map((l,i)=>`<tr><td class="n">${i+1}</td><td>${esc(l.stock)}</td><td>${esc(l.po)}</td><td>${esc(l.description)}</td><td class="r">${fmt$(l.prix)}</td></tr>`).join('')}
+   </tbody></table>
+   ${blocTotaux(t)}
+   ${f.note?`<div class="doc-note"><b>Note :</b> ${esc(f.note)}</div>`:''}
+   ${piedDoc()}</div>`;
+}
+function imprimer(html,titre){
+  const pa=$('#print-area');pa.innerHTML=html;
+  const old=document.title;document.title=titre;document.body.classList.add('printing');
+  const fin=()=>{document.body.classList.remove('printing');document.title=old;pa.innerHTML='';window.removeEventListener('afterprint',fin)};
+  window.addEventListener('afterprint',fin);
+  setTimeout(()=>window.print(),50);
+}
+
+async function vueDoc(){
+  const m=$('#main');m.innerHTML='<div class="loading">Chargement…</div>';
+  let f;try{f=await API.get(S.docId)}catch(e){}
+  if(!m.isConnected)return;
+  if(!f){m.innerHTML='<div class="empty">Facture introuvable.</div>';return}
+  if(estAdmin()&&!f.vu_par_admin){try{f=await API.patch(f.id,{vu_par_admin:true})}catch(e){}majNonVues().then(()=>{const b=document.querySelector('nav.tabs button[data-vue="liste"]');if(b)b.innerHTML='Factures'+(S.nonVues?`<span class="badge">${S.nonVues}</span>`:'');document.title=(S.nonVues?`(${S.nonVues}) `:'')+'Subaru — Facturation'})}
+  if(!m.isConnected)return;
+  const peutModifier=estAdmin()||f.statut==='soumise';
+  m.innerHTML=`<div class="row">
+     <button class="btn ghost" id="d-back">← Factures</button><span class="sp"></span>
+     <span class="tag ${f.statut}" style="align-self:center">${f.statut==='approuvee'?'Approuvée':'Soumise'}</span>
+     ${peutModifier?'<button class="btn" id="d-edit">Modifier</button>':''}
+     ${estAdmin()?(f.statut==='soumise'?'<button class="btn ok" id="d-ok">Approuver</button>':'<button class="btn" id="d-reopen">Remettre en attente</button>'):''}
+     <button class="btn pri" id="d-print">Imprimer / PDF</button>
+     ${estAdmin()?'<button class="btn bad" id="d-del">Supprimer</button>':''}
+   </div>
+   ${!estAdmin()?'<div class="notice" style="margin-top:12px">Cette facture est visible dans le compte d\'Ayoub.<span class="sp"></span><button class="btn pri" id="d-new">+ Nouvelle facture</button></div>':''}
+   <div class="paper">${docFacture(f)}</div>
+   <p class="mute" style="text-align:center;font-size:12.5px">Créée par ${esc(f.cree_par_nom||'—')}${f.created_at?' le '+new Date(f.created_at).toLocaleString('fr-CA',{dateStyle:'medium',timeStyle:'short'}):''}</p>`;
+  $('#d-back').onclick=()=>aller('liste',{mois:f.date_facture.slice(0,7)});
+  const on=(id,fn)=>{const b=$(id);if(b)b.onclick=fn};
+  on('#d-edit',()=>{S.edit=JSON.parse(JSON.stringify(f));if(!S.edit.lignes.length)S.edit.lignes=[ligneVide()];S.vue='edit';S.dirty=false;rendre()});
+  on('#d-new',()=>aller('nouvelle'));
+  on('#d-print',()=>imprimer(docFacture(f),`Facture ${numero(f.numero)} - ${S.config.client.nom}`));
+  on('#d-ok',async()=>{await API.patch(f.id,{statut:'approuvee'});toast('Facture approuvée','ok');vueDoc()});
+  on('#d-reopen',async()=>{await API.patch(f.id,{statut:'soumise'});vueDoc()});
+  on('#d-del',async()=>{if(!confirm(`Supprimer définitivement la facture ${numero(f.numero)} ? Cette action est irréversible.`))return;await API.remove(f.id);toast('Facture supprimée');aller('liste')});
+}
+
+/* ============================================================
+   FACTURE DU MOIS / ÉTAT DE COMPTE
+   ============================================================ */
+async function vueMois(){
+  const m=$('#main');
+  m.innerHTML=`<div class="row">
+     <div class="fld"><label>Mois</label><input type="month" id="m-mois" value="${S.mois}"></div>
+     <label style="display:flex;gap:6px;align-items:center;padding-bottom:10px"><input type="checkbox" id="m-det" ${S.moisDetail?'checked':''}> Inclure le détail des véhicules</label>
+     <span class="sp"></span>
+     <button class="btn" id="m-csv">Exporter CSV</button>
+     <button class="btn pri" id="m-print">Imprimer / PDF</button>
+   </div><div id="m-res"><div class="loading">Chargement…</div></div>`;
+  $('#m-mois').onchange=e=>{S.mois=e.target.value||moisCourant();vueMois()};
+  $('#m-det').onchange=e=>{S.moisDetail=e.target.checked;dessinerMois()};
+  $('#m-print').onclick=()=>{if(!S.moisData.length)return toast('Aucune facture ce mois-ci.','bad');imprimer(docMois(),`Facture du mois ${nomMois(S.mois)} - ${S.config.client.nom}`)};
+  $('#m-csv').onclick=exporterCSV;
+  try{S.moisData=(await API.list(...bornesMois(S.mois))).sort((a,b)=>a.date_facture.localeCompare(b.date_facture)||a.numero-b.numero)}
+  catch(e){$('#m-res').innerHTML=`<div class="empty">Erreur : ${esc(e.message)}</div>`;return}
+  dessinerMois();
+}
+function totauxMois(){
+  const tout=S.moisData.flatMap(f=>f.lignes||[]);
+  // somme des factures (taxes déjà arrondies par facture)
+  const somme=k=>Math.round(S.moisData.reduce((a,f)=>a+Math.round(Number(f[k])*100),0))/100;
+  const parSvc={};tout.forEach(l=>{const k=l.description+'|'+l.prix;parSvc[k]=parSvc[k]||{d:l.description,p:Number(l.prix),n:0};parSvc[k].n++});
+  return {nbF:S.moisData.length,nbV:tout.length,sous_total:somme('sous_total'),tps:somme('tps'),tvq:somme('tvq'),total:somme('total'),parSvc:Object.values(parSvc).sort((a,b)=>b.n*b.p-a.n*a.p)};
+}
+function docMois(){
+  const t=totauxMois();
+  const [deb,fin]=bornesMois(S.mois);
+  let corps=`<table class="t"><thead><tr><th>Date</th><th>No facture</th><th class="r">Véh.</th><th class="r">Sous-total</th><th class="r">TPS</th><th class="r">TVQ</th><th class="r">Total</th></tr></thead><tbody>
+   ${S.moisData.map(f=>`<tr><td>${dateLongue(f.date_facture)}</td><td>${esc(numero(f.numero))}</td><td class="r">${(f.lignes||[]).length}</td><td class="r">${fmt$(f.sous_total)}</td><td class="r">${fmt$(f.tps)}</td><td class="r">${fmt$(f.tvq)}</td><td class="r"><b>${fmt$(f.total)}</b></td></tr>`).join('')}
+   </tbody></table>`;
+  corps+=`<h4>Sommaire par service</h4><table class="t"><thead><tr><th>Service</th><th class="r">Qté</th><th class="r">Prix unitaire</th><th class="r">Montant</th></tr></thead><tbody>
+   ${t.parSvc.map(s=>`<tr><td>${esc(s.d)}</td><td class="r">${s.n}</td><td class="r">${fmt$(s.p)}</td><td class="r">${fmt$(s.n*s.p)}</td></tr>`).join('')}</tbody></table>`;
+  if(S.moisDetail){
+    corps+=`<h4>Détail des véhicules</h4><table class="t"><thead><tr><th class="n">#</th><th>Stock #</th><th>No PO</th><th>Description</th><th class="r">Prix</th></tr></thead><tbody>
+    ${S.moisData.map(f=>`<tr class="sec"><td colspan="5">${esc(numero(f.numero))} — ${dateLongue(f.date_facture)}</td></tr>`+(f.lignes||[]).map((l,i)=>`<tr><td class="n">${i+1}</td><td>${esc(l.stock)}</td><td>${esc(l.po)}</td><td>${esc(l.description)}</td><td class="r">${fmt$(l.prix)}</td></tr>`).join('')).join('')}
+    </tbody></table>`;
+  }
+  const noMois=(S.config.prefixe||'')+S.mois.replace('-','');
+  return `<div class="doc">${enteteDoc('FACTURE DU MOIS','État de compte — '+nomMois(S.mois),[['No',esc(noMois)],['Période',`${dateCourte(deb)} au ${dateLongue(fin)}`],['Date',dateLongue(aujourdhui())]])}
+    ${corps}${blocTotaux(t)}
+    <div class="doc-note">${t.nbF} facture${t.nbF>1?'s':''} · ${t.nbV} véhicule${t.nbV>1?'s':''}</div>
+    ${piedDoc()}</div>`;
+}
+function dessinerMois(){
+  if(!S.moisData.length){$('#m-res').innerHTML=`<div class="empty">Aucune facture pour ${nomMois(S.mois).toLowerCase()}.</div>`;return}
+  const t=totauxMois();
+  const nbSoumises=S.moisData.filter(f=>f.statut!=='approuvee').length;
+  $('#m-res').innerHTML=`<div class="stats">
+     <div class="stat"><div class="k">Factures</div><div class="v">${t.nbF}</div></div>
+     <div class="stat"><div class="k">Véhicules</div><div class="v">${t.nbV}</div></div>
+     <div class="stat"><div class="k">Avant taxes</div><div class="v">${fmt$(t.sous_total)}</div></div>
+     <div class="stat"><div class="k">Total taxes incl.</div><div class="v">${fmt$(t.total)}</div></div>
+   </div>
+   ${nbSoumises&&estAdmin()?`<div class="notice">${nbSoumises} facture${nbSoumises>1?'s':''} pas encore approuvée${nbSoumises>1?'s':''} ce mois-ci.</div>`:''}
+   <div class="paper">${docMois()}</div>`;
+}
+function exporterCSV(){
+  if(!S.moisData.length)return toast('Aucune facture ce mois-ci.','bad');
+  const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+  const lignes=[['Facture','Date','Stock','PO','Description','Prix'].join(';')];
+  S.moisData.forEach(f=>(f.lignes||[]).forEach(l=>lignes.push([numero(f.numero),f.date_facture,l.stock,l.po,l.description,String(Number(l.prix).toFixed(2)).replace('.',',')].map(q).join(';'))));
+  const blob=new Blob(['﻿'+lignes.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`Subaru ${S.mois}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+/* ============================================================
+   PARAMÈTRES (Ayoub seulement)
+   ============================================================ */
+function vueParam(){
+  if(!estAdmin())return aller('nouvelle');
+  const c=JSON.parse(JSON.stringify(S.config));
+  const m=$('#main');
+  const champ=(id,lbl,val,ph='')=>`<div class="fld"><label>${lbl}</label><input id="${id}" value="${esc(val)}" placeholder="${esc(ph)}"></div>`;
+  m.innerHTML=`<div class="grid2">
+   <div class="card"><h2>Ton entreprise</h2>
+     ${champ('p-nom','Nom',c.entreprise.nom)}${champ('p-adr','Adresse',c.entreprise.adresse)}
+     ${champ('p-tel','Téléphone',c.entreprise.tel)}${champ('p-mail','Courriel',c.entreprise.courriel)}
+     ${champ('p-tps','No TPS',c.entreprise.tps,'123456789 RT0001')}${champ('p-tvq','No TVQ',c.entreprise.tvq,'1234567890 TQ0001')}
+   </div>
+   <div class="card"><h2>Client</h2>
+     ${champ('p-cnom','Vendu à',c.client.nom)}
+     <div class="fld"><label>Adresse du client</label><textarea id="p-cadr" rows="3">${esc(c.client.adresse)}</textarea></div>
+     ${champ('p-pre','Préfixe des numéros de facture',c.prefixe,'S-')}
+     <h2 style="margin-top:20px">Services et prix (avant taxes)</h2>
+     <div id="p-svcs"></div>
+     <button class="btn" id="p-addsvc">+ Ajouter un service</button>
+     <p class="mute" style="font-size:12.5px">Un changement de prix s'applique aux nouvelles factures seulement.</p>
+   </div></div>
+   <div style="margin-top:16px;text-align:right"><button class="btn pri" id="p-save">Enregistrer les paramètres</button></div>`;
+  const dessinerSvcs=()=>{$('#p-svcs').innerHTML=c.services.map((s,i)=>`<div class="svc-edit" data-i="${i}"><input class="s-nom" value="${esc(s.nom)}"><input class="s-prix" type="number" step="0.01" value="${s.prix}"><button class="btn ghost s-del" title="Retirer">×</button></div>`).join('')};
+  dessinerSvcs();
+  $('#p-svcs').oninput=e=>{const r=e.target.closest('.svc-edit');if(!r)return;const s=c.services[+r.dataset.i];if(e.target.classList.contains('s-nom'))s.nom=e.target.value;else s.prix=Number(e.target.value)};
+  $('#p-svcs').onclick=e=>{if(!e.target.classList.contains('s-del'))return;if(c.services.length<=1)return;c.services.splice(+e.target.closest('.svc-edit').dataset.i,1);dessinerSvcs()};
+  $('#p-addsvc').onclick=()=>{c.services.push({code:'s'+Date.now().toString(36),nom:'Nouveau service',prix:0});dessinerSvcs()};
+  $('#p-save').onclick=async()=>{
+    c.entreprise={nom:$('#p-nom').value.trim(),adresse:$('#p-adr').value.trim(),tel:$('#p-tel').value.trim(),courriel:$('#p-mail').value.trim(),tps:$('#p-tps').value.trim(),tvq:$('#p-tvq').value.trim()};
+    c.client={nom:$('#p-cnom').value.trim(),adresse:$('#p-cadr').value.trim()};
+    c.prefixe=$('#p-pre').value.trim();
+    c.services=c.services.filter(s=>s.nom.trim()).map(s=>({...s,nom:s.nom.trim(),prix:Math.round((Number(s.prix)||0)*100)/100}));
+    try{await API.saveConfig(c);S.config=fusionConfig(c);toast('Paramètres enregistrés','ok');rendre()}catch(e){toast('Erreur : '+e.message,'bad')}
+  };
+}
+
+window.addEventListener('beforeunload',e=>{if(S.dirty&&S.edit?.id){e.preventDefault();e.returnValue=''}});
+demarrer();
+</script>
+</body>
+</html>
